@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><base target="_top"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#18243a;background:#f3f6fb}*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button{cursor:pointer}.wrap{max-width:1260px;margin:auto;padding:28px 22px 60px}.hero{background:linear-gradient(125deg,#102d58,#245c98);color:white;padding:32px;border-radius:22px;box-shadow:0 12px 35px #123b6d25}.hero h1{margin:0 0 8px;font-size:29px}.hero p{margin:0;opacity:.8}.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.pill{border:1px solid #ffffff5c;border-radius:99px;padding:7px 12px;font-size:12px}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:20px 0}.stat{background:white;border-radius:16px;padding:20px;box-shadow:0 4px 16px #15355a0a}.stat small{color:#697c95}.stat strong{display:block;font-size:28px;margin-top:5px}.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:20px 0}.toolbar input,.toolbar select{border:1px solid #d8e1ed;border-radius:10px;background:white;padding:12px 14px;min-width:180px}.toolbar input{flex:1;min-width:230px}.btn{border:0;border-radius:10px;padding:11px 16px;background:#205a9d;color:white;font-weight:650}.btn.secondary{background:#eaf1f9;color:#20517e}.muted{color:#6b7b90;font-size:13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.item{background:white;border:1px solid #e2e9f1;border-radius:17px;padding:22px;box-shadow:0 4px 18px #193e6709}.item-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.tag{background:#edf4fc;color:#23558b;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700}.spring-tag{background:#e7f5ed;color:#17653c;border:1px solid #b9dfca;white-space:nowrap}.card-tags{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.item h2{font-size:17px;line-height:1.45;margin:14px 0 8px}.meta{display:flex;gap:14px;flex-wrap:wrap;color:#667991;font-size:12px}.label{font-size:12px;color:#637b96;font-weight:700;margin:17px 0 7px}.history{white-space:pre-wrap;line-height:1.7;font-size:13px;background:#f6f9fd;border-left:3px solid #4c83bc;border-radius:8px;padding:12px;max-height:210px;overflow:auto}.journal{line-height:1.5;font-size:13px}.actions{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}.empty{padding:45px;text-align:center;background:white;border-radius:14px}.error{background:#fff2f0;color:#ad3028;padding:15px;border-radius:10px;margin-top:16px}.footer{margin-top:24px;color:#71839a;font-size:12px}.notice{background:#eaf3ff;padding:13px 16px;border-radius:11px;color:#244b78;margin-top:16px;font-size:13px}.loading{padding:35px;text-align:center}.details{margin-top:12px;border-top:1px solid #edf0f4;padding-top:10px;display:none}.details.show{display:block}.details pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:13px;line-height:1.65;background:#f7f9fc;padding:12px;border-radius:8px}@media(max-width:750px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.hero{padding:24px}.wrap{padding:15px}.hero h1{font-size:24px}}
+</style></head><body>
+<main class="wrap"><header class="hero"><div class="top"><div><h1>YuLab 投稿追蹤系統</h1><p>Research Submission Tracking Dashboard</p></div><span class="pill">Google Sheets 即時資料來源</span></div></header>
+<div class="notice">此網站為唯讀儀表板：顯示來源試算表內容，不會覆寫既有公式或投稿資料。</div>
+<section class="stats"><div class="stat"><small>追蹤論文數</small><strong id="count">—</strong></div><div class="stat"><small>Springer_Nature</small><strong id="springCount">—</strong></div><div class="stat"><small>來源分頁</small><strong id="sheet" style="font-size:17px">—</strong></div></section>
+<div class="toolbar"><input id="search" placeholder="搜尋研究人員、論文、期刊或狀態…" aria-label="搜尋"><select id="owner"><option value="">所有人員</option></select><button class="btn" id="refresh">↻ 重新整理</button><span class="muted" id="updated"></span></div>
+<div id="error" class="error" hidden></div><div id="results" class="grid"><div class="loading">正在載入資料…</div></div>
+<div class="footer">YuLab · 資料以 Google Sheets 內容為準 · 若來源使用 IMPORTRANGE，更新可能有延遲</div></main>
+<!-- YuLab 網頁投稿接受提醒 -->
+<style>
+#acceptOverlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  background: rgba(15, 23, 42, .55);
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+#acceptDialog {
+  width: min(520px, 100%);
+  max-height: 80vh;
+  overflow-y: auto;
+  background: #fff;
+  color: #243746;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.25);
+}
+#acceptHeading { color: #17653c; margin-top: 0; }
+#acceptDialog p { line-height: 1.6; }
+.acceptItem {
+  background: #edf8f1;
+  border-left: 4px solid #23814b;
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.acceptItem p { margin: 6px 0; }
+.acceptItem pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 8px 0 0; }
+#acceptClose { background: #176b43; }
+.accept-tag { background: #e7f5ed; color: #17653c; border: 1px solid #b9dfca; white-space: nowrap; }
+</style>
+
+<div id="acceptOverlay" role="dialog" aria-modal="true"
+     aria-labelledby="acceptHeading" aria-describedby="acceptIntro">
+  <div id="acceptDialog">
+    <h2 id="acceptHeading">🎉 YuLab 投稿成功・論文接受提醒</h2>
+    <p id="acceptIntro">恭喜！以下論文已獲期刊正式接受。</p>
+    <div id="acceptContent"></div>
+    <button id="acceptClose" class="btn" type="button">確認並關閉</button>
+  </div>
+</div>
+
+<script>
+'use strict';let rows=[];
+const $=id=>document.getElementById(id);
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+async function clipboard(text){
+  if(navigator.clipboard && window.isSecureContext){
+    try{
+      const policy=document.permissionsPolicy || document.featurePolicy;
+      if(!policy || !policy.allowsFeature || policy.allowsFeature('clipboard-write')){
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    }catch{/* 權限政策阻擋時，改用備援方式。 */}
+  }
+  const previous=document.activeElement;
+  const t=document.createElement('textarea');
+  t.value=text;
+  t.readOnly=true;
+  t.style.cssText='position:fixed;left:0;top:0;opacity:0;font-size:16px';
+  document.body.appendChild(t);
+  let copied=false;
+  try{
+    t.focus();t.select();t.setSelectionRange(0,t.value.length);
+    copied=document.execCommand('copy');
+  }catch{/* 若瀏覽器也阻擋備援方式，提供手動複製。 */}
+  finally{t.remove();if(previous && previous.focus)previous.focus();}
+  if(copied) return true;
+  showManualCopy(text);
+  return false;
+}
+function showManualCopy(text){
+  const previous=document.activeElement;
+  const dialog=el('dialog','');
+  dialog.style.cssText='width:min(640px,92vw);border:1px solid #d8e1ed;border-radius:16px;padding:24px;color:#18243a';
+  const title=el('h2','','手動複製投稿訊息');
+  title.id='manual-copy-title';
+  dialog.setAttribute('aria-labelledby',title.id);
+  const help=el('p','','請按 Ctrl+C（Mac：⌘C）複製下方文字。');
+  const textArea=el('textarea','');
+  textArea.value=text;textArea.readOnly=true;
+  textArea.setAttribute('aria-label','投稿訊息');
+  textArea.style.cssText='width:100%;height:300px;font:inherit;line-height:1.6;padding:12px';
+  const actions=el('div','actions');
+  const select=el('button','btn secondary','全選文字');
+  select.onclick=()=>{textArea.focus();textArea.select();};
+  const close=el('button','btn','關閉');close.onclick=()=>dialog.close();
+  actions.append(select,close);dialog.append(title,help,textArea,actions);
+  dialog.addEventListener('close',()=>{dialog.remove();if(previous && previous.focus)previous.focus();});
+  document.body.appendChild(dialog);dialog.showModal();
+  textArea.focus();textArea.select();
+}
+
+function render(){const query=$('search').value.trim().toLocaleLowerCase();const who=$('owner').value;const filtered=rows.filter(r=>(!who||r.owner===who)&&[r.owner,r.title,r.today,r.status,r.nextJournal,r.furtherJournal,r.message].join(' ').toLocaleLowerCase().includes(query));const root=$('results');root.replaceChildren();if(!filtered.length){root.append(el('div','empty','找不到符合條件的投稿紀錄。'));return;}
+filtered.forEach(r=>{const card=el('article','item');const head=el('div','item-head');const tags=el('div','card-tags');tags.append(el('span','tag',r.owner||'未指定人員'));if(r.springNature===true) tags.append(el('span','tag spring-tag','Springer_Nature'));if(isAcceptedStatus(r.status)) tags.append(el('span','tag accept-tag','✓ 已接受'));head.append(tags,el('span','muted',r.today||''));card.append(head,el('h2','',r.title||'未命名論文'));
+
+
+function journalElement(name, url) {
+  const container = el('div', 'journal', '');
+  const label = name || '—';
+
+  if (url && /^https?:\/\/[^\s]+$/i.test(url)) {
+    const link = document.createElement('a');
+    link.textContent = label;
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    container.append(link);
+  } else {
+    container.textContent = label;
+  }
+
+  return container;
+}
+
+card.append(el('div', 'label', '目前投稿狀態'));
+card.append(el('div', 'history', r.status || '尚未填寫'));
+
+card.append(el('div', 'label', '下一本期刊'));
+card.append(journalElement(r.nextJournal, r.nextJournalUrl));
+
+card.append(el('div', 'label', '後續期刊'));
+card.append(journalElement(r.furtherJournal, r.furtherJournalUrl));
+
+const message = String(r.message || buildMessage(r));
+const actions = el('div', 'actions');
+const copy = el('button', 'btn', '複製投稿訊息');
+const toggle = el('button', 'btn secondary', '查看完整訊息');
+const detail = el('div', 'details');
+const pre = el('pre', '', message);
+
+copy.type = 'button';
+toggle.type = 'button';
+toggle.setAttribute('aria-expanded', 'false');
+
+let copyTimer;
+
+copy.onclick = async () => {
+  if (copy.disabled) return;
+
+  clearTimeout(copyTimer);
+  copy.disabled = true;
+  copy.textContent = '複製中…';
+
+  try {
+    const copied = await clipboard(message);
+
+    if (!copied) {
+      copy.textContent = '複製投稿訊息';
+      return;
+    }
+
+    copy.textContent = '✓ 已複製';
+
+    copyTimer = setTimeout(() => {
+      copy.textContent = '複製投稿訊息';
+    }, 1600);
+  } catch (err) {
+    copy.textContent = '複製投稿訊息';
+    alert('複製失敗：' + getErrorMessage(err));
+  } finally {
+    copy.disabled = false;
+  }
+};
+
+detail.append(pre);
+
+toggle.onclick = () => {
+  const expanded = detail.classList.toggle('show');
+
+  toggle.textContent = expanded
+    ? '收合完整訊息'
+    : '查看完整訊息';
+
+  toggle.setAttribute('aria-expanded', String(expanded));
+};
+
+actions.append(copy, toggle);
+card.append(actions, detail);
+root.append(card);
+  });
+}
+
+function buildMessage(r = {}) {
+  const today = String(r.today ?? '').trim();
+
+  return [
+    '老師好，大家好~',
+    `${today ? today + ' ' : ''}文章投稿進度追蹤`,
+    r.title,
+    r.status,
+    r.nextJournal,
+    r.furtherJournal
+  ]
+    .map(value => String(value ?? '').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+function getErrorMessage(err) {
+  return String(
+    err && err.message
+      ? err.message
+      : err || '發生未知錯誤'
+  );
+}
+
+let isLoading = false;
+
+// ===== 論文接受提醒：沿用 getDashboardData()，不新增後端函式 =====
+const ACCEPT_INTERVAL = 10000;
+const ACCEPT_STORAGE_KEY = 'YuLabAcceptAcknowledgedV1';
+let acceptAcknowledged = new Set();
+let acceptedRows = [];
+let acceptanceChecking = false;
+let dashboardRevision = 0;
+let acceptDisplayedKeys = '';
+let acceptPreviousFocus = null;
+
+try {
+  const saved = JSON.parse(sessionStorage.getItem(ACCEPT_STORAGE_KEY) || '[]');
+  if (Array.isArray(saved)) acceptAcknowledged = new Set(saved);
+} catch (_) { /* 儲存空間不可用時，本頁仍可確認提醒。 */ }
+
+function latestStatusLine(status) {
+  const lines = String(status ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (!lines.length) return '';
+  // 如果每筆歷程皆含四位西元年日期，依日期判斷最新一筆；
+  // 否則依原始歷程順序，以最後一個非空白行為最新狀態。
+  const dated = lines.map((line, index) => {
+    const m = line.match(/\b(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\b/u);
+    if (!m) return null;
+    const y = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
+    const value = Date.UTC(y, month - 1, day);
+    const d = new Date(value);
+    if (d.getUTCFullYear() !== y || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+    return {line, index, value};
+  });
+  if (dated.every(Boolean)) {
+    dated.sort((a,b) => b.value - a.value || b.index - a.index);
+    return dated[0].line;
+  }
+  return lines[lines.length - 1];
+}
+
+function isAcceptedStatus(status) {
+  const line = latestStatusLine(status).normalize('NFKC');
+  if (!line) return false;
+  // 避免「尚未接受」、「有條件接受」、「接受審查」等誤判為正式接受。
+  const excluded = /\b(?:not|un)?accepted\s+(?:for\s+)?(?:peer\s+)?review\b|\b(?:not|never|yet\s+to\s+be)\s+(?:be\s+)?accept(?:ed)?\b|\b(?:unaccepted|not\s+yet\s+accepted|conditional(?:ly)?\s+accept(?:ed|ance)?|provisional(?:ly)?\s+accept(?:ed|ance)?|accept(?:ed|ance)?\s+(?:pending|subject\s+to|with\s+(?:minor|major)\s+revision)|pending\s+acceptance|acceptance\s+(?:rate|criteria|pending)|if\s+accepted|reject(?:ed|ion)?|declined)\b|(?:尚未(?:獲得?|被)?|未獲得?|未被|未正式|未|不|等待|待|預計(?:將)?|希望|有條件|條件式|暫時|暫定|初步)(?:期刊)?(?:接受|錄取|接收)|接受(?:同行評審|審稿|審查|送審|修正|修改|後再審)|退稿|拒稿/iu;
+  if (excluded.test(line)) return false;
+  return /\baccept(?:ed)?\b|\b(?:formal|final|official)\s+acceptance\b|\bacceptance\s+(?:confirmed|letter\s+received)\b|\b(?:decision\s*[:：]\s*)?acceptance\s*[！!。.]?$|(?:正式|已獲|獲得|已被|已|成功|期刊)(?:接受|錄取|接收)|投稿(?:成功接受|獲接受)|(?:接受|錄取|接收)\s*[！!。.]?$|^[\s✓✔🎉]*接受\s*[！!。.]?$/iu.test(line);
+}
+
+function acceptKey(r) {
+  return JSON.stringify([String(r.id ?? r.rowId ?? ''), String(r.owner ?? '').trim(), String(r.title ?? '').trim(), latestStatusLine(r.status)]);
+}
+
+function saveAcceptAcknowledged() {
+  try {
+    sessionStorage.setItem(ACCEPT_STORAGE_KEY, JSON.stringify([...acceptAcknowledged]));
+  } catch (_) { /* 本頁的確認紀錄仍有效。 */ }
+}
+
+function receiveAcceptedRows(dataRows) {
+  // 只有成功取得完整資料後才清理確認紀錄，網路錯誤不會清除它。
+  const unique = new Map();
+  for (const r of dataRows) {
+    if (r && typeof r === 'object' && String(r.title ?? '').trim() && isAcceptedStatus(r.status)) {
+      unique.set(acceptKey(r), r);
+    }
+  }
+  acceptedRows = [...unique.values()];
+  for (const key of acceptAcknowledged) {
+    if (!unique.has(key)) acceptAcknowledged.delete(key);
+  }
+  saveAcceptAcknowledged();
+  showAcceptAlerts();
+}
+
+function hideAcceptAlerts(restoreFocus = false) {
+  const overlay = $('acceptOverlay');
+  if (overlay.style.display === 'flex') overlay.style.display = 'none';
+  acceptDisplayedKeys = '';
+  if (restoreFocus && acceptPreviousFocus?.isConnected) acceptPreviousFocus.focus();
+  acceptPreviousFocus = null;
+}
+
+function showAcceptAlerts() {
+  const overlay = $('acceptOverlay');
+  const reject = $('rejectOverlay');
+  // 退稿警示優先，避免兩種對話框彼此遮擋。
+  if (reject && getComputedStyle(reject).display !== 'none') {
+    hideAcceptAlerts();
+    return;
+  }
+  const pending = acceptedRows.filter(r => !acceptAcknowledged.has(acceptKey(r)));
+  if (!pending.length) {
+    hideAcceptAlerts(true);
+    return;
+  }
+  const keys = JSON.stringify(pending.map(acceptKey));
+  const alreadyOpen = overlay.style.display === 'flex';
+  if (alreadyOpen && keys === acceptDisplayedKeys) return;
+  const content = $('acceptContent');
+  content.replaceChildren();
+  pending.forEach(r => {
+    const card = el('div', 'acceptItem');
+    card.append(
+      el('strong', '', '✓ 已接受'),
+      el('p', '', '研究人員：' + (r.owner || '未指定')),
+      el('p', '', '論文：' + r.title),
+      el('pre', '', '最新狀態：' + latestStatusLine(r.status))
+    );
+    content.appendChild(card);
+  });
+  if (!alreadyOpen) acceptPreviousFocus = document.activeElement;
+  acceptDisplayedKeys = keys;
+  overlay.style.display = 'flex';
+  if (!alreadyOpen) $('acceptClose').focus();
+}
+
+$('acceptClose').addEventListener('click', () => {
+  const displayed = JSON.parse(acceptDisplayedKeys || '[]');
+  displayed.forEach(key => acceptAcknowledged.add(key));
+  saveAcceptAcknowledged();
+  hideAcceptAlerts(true);
+});
+$('acceptOverlay').addEventListener('keydown', event => {
+  if (event.key === 'Escape') $('acceptClose').click();
+  if (event.key === 'Tab') { event.preventDefault(); $('acceptClose').focus(); }
+});
+
+function pollAccepted() {
+  if (acceptanceChecking || isLoading || !window.google?.script?.run) return;
+  acceptanceChecking = true;
+  const revision = dashboardRevision;
+  try {
+    google.script.run
+      .withSuccessHandler(data => {
+        acceptanceChecking = false;
+        if (revision !== dashboardRevision || isLoading) return;
+        if (data && Array.isArray(data.rows)) receiveAcceptedRows(data.rows);
+        else console.warn('接受提醒：資料格式不正確');
+      })
+      .withFailureHandler(err => {
+        acceptanceChecking = false;
+        console.warn('接受提醒監測失敗：', err);
+      })
+      .getDashboardData();
+  } catch (err) {
+    acceptanceChecking = false;
+    console.warn('接受提醒監測失敗：', err);
+  }
+}
+
+// 等原始退稿警示完成初始化後，觀察其開／關狀態。
+document.addEventListener('DOMContentLoaded', () => {
+  const reject = $('rejectOverlay');
+  if (reject) new MutationObserver(showAcceptAlerts).observe(reject, {attributes: true, attributeFilter: ['style']});
+  showAcceptAlerts();
+});
+setInterval(pollAccepted, ACCEPT_INTERVAL);
+
+
+function setLoading(loading) {
+  const button = $('refresh');
+
+  button.disabled = loading;
+  button.textContent = loading
+    ? '載入中…'
+    : '↻ 重新整理';
+
+  $('results').setAttribute('aria-busy', String(loading));
+}
+
+function showError(message) {
+  const error = $('error');
+
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+function updateOwnerOptions(dataRows) {
+  const owner = $('owner');
+  const current = owner.value;
+
+  const names = [...new Set(
+    dataRows.map(r => r.owner).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+
+  owner.replaceChildren(
+    new Option('所有人員', ''),
+    ...names.map(name => new Option(name, name))
+  );
+
+  owner.value = names.includes(current) ? current : '';
+}
+
+function load() {
+  if (isLoading) return;
+
+  isLoading = true;
+  setLoading(true);
+  showError('');
+
+  const finish = () => {
+    isLoading = false;
+    setLoading(false);
+  };
+
+  const onFailure = err => {
+    // 保留目前已顯示的資料，方便讀取失敗時繼續查看。
+    showError('讀取失敗：' + getErrorMessage(err));
+    finish();
+  };
+
+  const onSuccess = data => {
+    try {
+      if (!data || !Array.isArray(data.rows)) {
+        throw new Error('伺服器回傳的資料格式不正確。');
+      }
+
+      rows = data.rows
+        .filter(r => r && typeof r === 'object')
+        .map(r => ({
+          ...r,
+          title: String(r.title ?? '').trim(),
+          owner: String(r.owner ?? '').trim()
+        }));
+
+      $('count').textContent = String(rows.length);
+
+      $('springCount').textContent =
+        rows.filter(r => r.title && r.springNature === true).length +
+        ' 篇';
+
+      $('sheet').textContent = String(data.sheetName || '—');
+
+      const updatedAt = data.updatedAt
+        ? new Date(data.updatedAt)
+        : null;
+
+      $('updated').textContent =
+        updatedAt && !Number.isNaN(updatedAt.getTime())
+          ? '更新於 ' + updatedAt.toLocaleDateString('zh-TW')
+          : '更新時間未知';
+
+      dashboardRevision++;
+      updateOwnerOptions(rows);
+      render();
+      receiveAcceptedRows(rows);
+    } catch (err) {
+      showError('資料處理失敗：' + getErrorMessage(err));
+    } finally {
+      finish();
+    }
+  };
+
+  try {
+    google.script.run
+      .withSuccessHandler(onSuccess)
+      .withFailureHandler(onFailure)
+      .getDashboardData();
+  } catch (err) {
+    onFailure(err);
+  }
+}
+
+// 輸入停止 150 毫秒後再篩選，減少重複繪製。
+let searchTimer;
+
+$('search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(render, 150);
+});
+
+$('owner').addEventListener('change', () => {
+  clearTimeout(searchTimer);
+  render();
+});
+
+$('refresh').addEventListener('click', load);
+
+load();
+</script>
+
+
+<!-- YuLab 網頁退稿警示 -->
+<style>
+#rejectOverlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, .55);
+  z-index: 99999;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+#rejectDialog {
+  background: #fff;
+  color: #243746;
+  border-radius: 16px;
+  padding: 24px;
+  width: min(520px, 100%);
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 60px rgba(0,0,0,.25);
+}
+#rejectDialog h2 {
+  color: #b42318;
+  margin-top: 0;
+}
+.rejectItem {
+  background: #fff3f2;
+  border-left: 4px solid #dc2626;
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.rejectItem pre {
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+#rejectClose {
+  background: #176b58;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 20px;
+  cursor: pointer;
+}
+</style>
+
+<div id="rejectOverlay" role="dialog"
+     aria-modal="true"
+     aria-labelledby="rejectHeading">
+  <div id="rejectDialog">
+    <h2 id="rejectHeading">🚨 YuLab 投稿退稿警示</h2>
+    <div id="rejectContent"></div>
+    <button id="rejectClose" type="button">
+      確認並關閉
+    </button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const INTERVAL = 10000;
+  const STORAGE_KEY = 'YuLabRejectAcknowledgedV1';
+
+  let acknowledged = new Set();
+  let activeKeys = new Set();
+  let checking = false;
+
+  try {
+    acknowledged = new Set(
+      JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '[]')
+    );
+  } catch (e) {
+    acknowledged = new Set();
+  }
+
+  const overlay = document.getElementById('rejectOverlay');
+  const content = document.getElementById('rejectContent');
+
+  function keyOf(item) {
+    return JSON.stringify([
+      item.sheet,
+      item.cell,
+      item.status
+    ]);
+  }
+
+  function saveAcknowledged() {
+    try {
+      sessionStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify([...acknowledged])
+      );
+    } catch (e) {
+      console.warn('無法儲存警示確認紀錄', e);
+    }
+  }
+
+  function checkReject() {
+    if (checking || !window.google?.script?.run) return;
+
+    checking = true;
+
+    google.script.run
+      .withSuccessHandler(function (items) {
+        checking = false;
+
+        const currentKeys = new Set(items.map(keyOf));
+
+        // 退稿狀態消失後，清除舊確認紀錄
+        for (const key of activeKeys) {
+          if (!currentKeys.has(key)) {
+            acknowledged.delete(key);
+          }
+        }
+
+        activeKeys = currentKeys;
+        saveAcknowledged();
+
+        const pending = items.filter(
+          item => !acknowledged.has(keyOf(item))
+        );
+
+        if (pending.length) {
+          showRejectAlerts(pending);
+        } else {
+          overlay.style.display = 'none';
+        }
+      })
+      .withFailureHandler(function (error) {
+        checking = false;
+        console.error('Reject 監測失敗：', error);
+      })
+      .checkRejectStatus();
+  }
+
+  function showRejectAlerts(items) {
+    content.replaceChildren();
+
+    items.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'rejectItem';
+
+      const heading = document.createElement('strong');
+      heading.textContent =
+        '退稿位置：' + item.sheet + '!' + item.cell;
+
+      const author = document.createElement('p');
+      author.textContent = '作者：' + item.author;
+
+      const title = document.createElement('p');
+      title.textContent = '文章：' + item.title;
+
+      const status = document.createElement('pre');
+      status.textContent = item.status;
+
+      card.append(heading, author, title, status);
+      content.appendChild(card);
+    });
+
+    overlay.dataset.pending = JSON.stringify(
+      items.map(keyOf)
+    );
+
+    overlay.style.display = 'flex';
+  }
+
+  document.getElementById('rejectClose')
+    .addEventListener('click', function () {
+      const keys = JSON.parse(
+        overlay.dataset.pending || '[]'
+      );
+
+      keys.forEach(key => acknowledged.add(key));
+      saveAcknowledged();
+      overlay.style.display = 'none';
+    });
+
+  checkReject();
+  setInterval(checkReject, INTERVAL);
+})();
+</script>
+
+
+</body>
+</html>
+
+
+
+
+
